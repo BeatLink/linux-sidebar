@@ -1,5 +1,7 @@
 # Linux Sidebar
 
+<a href="https://liberapay.com/BeatLink/donate"><img alt="Donate using Liberapay" src="https://liberapay.com/assets/widgets/donate.svg"></a>
+
 A full-height strip docked to the edge of the screen, holding tabs of plugins. It is a real
 dock: the compositor or the window manager keeps its space clear, so windows cannot occupy the
 strip in the first place.
