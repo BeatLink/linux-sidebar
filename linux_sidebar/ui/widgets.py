@@ -21,7 +21,7 @@ def build_control(store, key, kind, detail, on_change):
 
     if kind == "combo":
         widget = Gtk.ComboBoxText()
-        for ident, label in detail:
+        for ident, label in (detail(value) if callable(detail) else detail):
             widget.append(ident, label)
         widget.set_active_id(str(value))
         widget.connect("changed", lambda w: changed(w.get_active_id()))

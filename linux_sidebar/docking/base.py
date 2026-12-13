@@ -2,6 +2,8 @@
 
 from gi.repository import Gdk
 
+from .. import monitors
+
 
 class DockBackend:
     """Anchors the window to an edge of a monitor and, where it can, reserves its strip."""
@@ -48,9 +50,9 @@ class DockBackend:
         display = Gdk.Display.get_default()
         if display is None:
             return None
-        index = self.config["monitor"]
-        if isinstance(index, int) and 0 <= index < display.get_n_monitors():
-            return display.get_monitor(index)
+        chosen = monitors.find(self.config["monitor"])
+        if chosen is not None:
+            return chosen
         seat = display.get_default_seat()
         pointer = seat.get_pointer() if seat else None
         if pointer is not None:

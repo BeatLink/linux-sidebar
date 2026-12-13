@@ -2,6 +2,7 @@
 
 import gi
 
+from .. import monitors
 from .base import DockBackend
 
 try:
@@ -47,10 +48,7 @@ class LayerShellBackend(DockBackend):
         LayerShell.set_margin(self.window, LayerShell.Edge.TOP, int(self.config["margin_top"]))
         LayerShell.set_margin(self.window, LayerShell.Edge.BOTTOM,
                               int(self.config["margin_bottom"]))
-        monitor = self.monitor()
-        if monitor is not None and isinstance(self.config["monitor"], int) \
-                and self.config["monitor"] >= 0:
-            LayerShell.set_monitor(self.window, monitor)
+        LayerShell.set_monitor(self.window, monitors.find(self.config["monitor"]))
 
     # Layer-shell has no layer meaning "above windows but below the shell's own panels", so
     # TOP covers panels that reserve no space of their own and BOTTOM sits under stray windows.

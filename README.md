@@ -331,7 +331,7 @@ hand; apply those changes with `linux-sidebar --reload`.
 | --- | --- | --- |
 | `side` | `"right"` | Which edge to dock to, `left` or `right` |
 | `width` | `380` | Width of the strip in pixels |
-| `monitor` | `-1` | Monitor index, or -1 for the one the pointer is on |
+| `monitor` | `""` | Monitor name: the output on X11 (`HDMI-A-0`, `eDP`), the model on Wayland; empty for the one the pointer is on. An index from an older file becomes the name of the monitor at that index |
 | `dock_backend` | `"auto"` | `auto`, `layer-shell`, `x11` or `plain` |
 | `x11_window_type` | `"dock"` | EWMH window type on X11, `dock` or `normal` |
 | `reserve_space` | `true` | Claim the strip so windows keep out |

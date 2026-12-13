@@ -5,7 +5,7 @@ import os
 
 from gi.repository import GLib
 
-from . import APP_NAME
+from . import APP_NAME, monitors
 from .util import CONFIG_DIR, CONFIG_PATH, log
 
 LEGACY_DIR = os.path.join(GLib.get_user_config_dir(), "sidebar-scratchpad")
@@ -13,7 +13,7 @@ LEGACY_DIR = os.path.join(GLib.get_user_config_dir(), "sidebar-scratchpad")
 DEFAULTS = {
     "side": "right",
     "width": 380,
-    "monitor": -1,
+    "monitor": "",
     "dock_backend": "auto",
     "x11_window_type": "dock",
     "reserve_space": True,
@@ -28,13 +28,13 @@ DEFAULTS = {
     "tab_position": "top",
 }
 
-# Each row is (key, label, kind, detail); detail is the choices for a combo or the
-# (minimum, maximum, step) for a spin button or a scale.
+# Each row is (key, label, kind, detail); detail is the choices for a combo, or a function of the
+# current value returning them, or the (minimum, maximum, step) for a spin button or a scale.
 SPEC = [
     ("Placement", [
         ("side", "Dock to", "combo", [("left", "Left"), ("right", "Right")]),
         ("width", "Width", "spin", (150, 2000, 10)),
-        ("monitor", "Monitor, -1 for automatic", "spin", (-1, 7, 1)),
+        ("monitor", "Monitor", "combo", monitors.choices),
         ("dock_backend", "Docking method", "combo",
          [("auto", "Automatic"), ("layer-shell", "Wayland layer shell"),
           ("x11", "X11 dock"), ("plain", "Plain window")]),
@@ -92,7 +92,10 @@ class Config(dict):
             log("ignoring unknown settings: %s" % ", ".join(sorted(unknown)))
         self.update({k: v for k, v in stored.items() if k in DEFAULTS})
         self["tabs"] = normalise_tabs(stored.get("tabs"))
-        if set(DEFAULTS) - set(stored) or "tabs" not in stored:
+        migrated = not isinstance(self["monitor"], str)
+        if migrated:
+            self["monitor"] = monitors.from_index(self["monitor"])
+        if set(DEFAULTS) - set(stored) or "tabs" not in stored or migrated:
             self.save()
 
     def save(self):
