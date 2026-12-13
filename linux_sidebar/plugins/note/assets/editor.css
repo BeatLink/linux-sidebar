@@ -32,10 +32,12 @@ body.toolbar-hidden #toolbar {
     display: none;
 }
 
+/* WebKit scrolls the editable in a layer of its own and repaints text on a transparent layer without clearing it, so the layer is painted opaque. */
 .ck.ck-editor__editable {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    background: var(--sidebar-bg);
 }
 
 .ck.ck-editor__editable_inline {
