@@ -4,6 +4,9 @@ A plugin is a class deriving from SidebarPlugin in a module that names it PLUGIN
 instance is created per slot in the layout, each with its own persisted settings.
 """
 
+# A section that takes what its tab has left, or lowers itself to it, keeps at least this many pixels.
+LEAST_HEIGHT = 100
+
 
 class PluginHost:
     """The handle a plugin instance uses to talk back to the sidebar it is living in."""
@@ -81,6 +84,14 @@ class SidebarPlugin:
 
     def start(self):
         """Runs once the section has been added to a tab."""
+
+    @property
+    def fitted_height(self):
+        """Returns the height to lower to the room in the tab, or None for a widget with a height of its own."""
+        return None
+
+    def room_changed(self, height):
+        """Hears the height the tab has for this widget, at most its fitted height."""
 
     def settings_changed(self):
         """Runs after any of this instance's settings have been edited."""

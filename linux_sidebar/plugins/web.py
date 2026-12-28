@@ -11,7 +11,7 @@ from gi.repository import Gdk, GLib, Gtk
 
 from .. import APP_NAME
 from ..util import log
-from .api import SidebarPlugin
+from .api import LEAST_HEIGHT, SidebarPlugin
 from .note import theme
 from .note.webview import WebKit, available
 
@@ -25,6 +25,20 @@ FIT_WIDTH_CSS = (
     "body { overflow-wrap: anywhere; } "
     "img, video, iframe, table, pre { max-width: 100% !important; } "
 )
+
+
+# WebKit asks for the height a page has now, which would hold on to room that other sections need.
+if available():
+    class PageView(WebKit.WebView):
+        """A web view that takes the height it is given, whatever the page in it measures."""
+
+        def do_get_preferred_height(self):
+            """Asks for no height of its own."""
+            return 0, 0
+
+        def do_get_preferred_height_for_width(self, _width):
+            """Asks for no height of its own at any width."""
+            return 0, 0
 
 
 class WebPlugin(SidebarPlugin):
@@ -42,6 +56,8 @@ class WebPlugin(SidebarPlugin):
             ("height", "Height when not filling the tab", "spin", (100, 2000, 20)),
             ("fit_width", "Fit the page to the sidebar's width, with no sideways scrolling",
              "switch", None),
+            ("fit_height", "Fit the page to the sidebar's height, never taller than the space for it",
+             "switch", None),
             ("match_theme", "Offer the page the sidebar's colours", "switch", None),
             ("open_links_outside", "Open other sites in the browser", "switch", None),
             ("allow_insecure_tls", "Accept an untrusted certificate from this address", "switch",
@@ -54,6 +70,7 @@ class WebPlugin(SidebarPlugin):
         "expands": True,
         "height": 400,
         "fit_width": True,
+        "fit_height": True,
         "match_theme": True,
         "open_links_outside": True,
         "allow_insecure_tls": False,
@@ -63,6 +80,7 @@ class WebPlugin(SidebarPlugin):
         super().__init__(host)
         self.expands = bool(self.settings.get("expands"))
         self.view = None
+        self._room = None
         self._loaded_url = ""
         self._matched_theme = False
         self._refused_uri = ""
@@ -88,7 +106,7 @@ class WebPlugin(SidebarPlugin):
         self.context = WebKit.WebContext.new_with_website_data_manager(manager)
         self.content = WebKit.UserContentManager()
 
-        self.view = WebKit.WebView(web_context=self.context, user_content_manager=self.content)
+        self.view = PageView(web_context=self.context, user_content_manager=self.content)
         settings = self.view.get_settings()
         settings.set_enable_developer_extras(bool(os.environ.get("LINUX_SIDEBAR_INSPECTOR")))
         settings.set_javascript_can_open_windows_automatically(False)
@@ -142,8 +160,24 @@ class WebPlugin(SidebarPlugin):
     def _apply_size(self):
         """Sets the zoom, and the height the section asks for when it does not fill the tab."""
         self.view.set_zoom_level(max(30, int(self.settings.get("zoom") or 100)) / 100)
-        height = -1 if self.expands else int(self.settings.get("height") or 400)
+        height = int(self.settings.get("height") or 400)
+        if self.expands:
+            height = LEAST_HEIGHT
+        elif self.fitted_height and self._room is not None:
+            height = min(height, self._room)
         self.view.set_size_request(-1, height)
+
+    @property
+    def fitted_height(self):
+        """Returns the height that is set, when it is to be lowered to the room in the tab."""
+        if self.view is None or self.expands or not self.settings.get("fit_height"):
+            return None
+        return int(self.settings.get("height") or 400)
+
+    def room_changed(self, height):
+        """Fits the page to the height its tab has for it."""
+        self._room = height
+        self._apply_size()
 
     # Themes ---------------------------------------------------------------------------------
 

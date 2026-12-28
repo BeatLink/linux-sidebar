@@ -5,9 +5,28 @@ import traceback
 import gi
 
 gi.require_version("Pango", "1.0")
-from gi.repository import GLib, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 from ..util import log
+
+
+# A revealer gives its child the height it would like even when there is less, and cuts off the top.
+class FittingRevealer(Gtk.Revealer):
+    """A revealer whose child, once unfolded, is as high as the revealer itself."""
+
+    def do_size_allocate(self, allocation):
+        """Lowers the child to the revealer's height when it was given more."""
+        Gtk.Revealer.do_size_allocate(self, allocation)
+        child = self.get_child()
+        # While it folds or unfolds, the child keeps its own height and slides.
+        is_unfolded = self.get_reveal_child() and self.get_child_revealed()
+        if child is None or not is_unfolded or not self.get_realized():
+            return
+        if child.get_allocated_height() > allocation.height:
+            child.get_parent_window().move_resize(0, 0, allocation.width, allocation.height)
+            fitted = Gdk.Rectangle()
+            fitted.width, fitted.height = allocation.width, allocation.height
+            child.size_allocate(fitted)
 
 
 class Section(Gtk.Box):
@@ -37,7 +56,7 @@ class Section(Gtk.Box):
         self.header_row.pack_start(self.header, True, True, 0)
         self.pack_start(self.header_row, False, False, 0)
 
-        self.revealer = Gtk.Revealer()
+        self.revealer = FittingRevealer()
         self.revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
         self.revealer.set_transition_duration(120)
         self.pack_start(self.revealer, True, True, 0)
@@ -67,6 +86,11 @@ class Section(Gtk.Box):
     def set_title(self, text):
         """Sets the text shown in the header."""
         self.label.set_text(text or self.plugin.title)
+
+    @property
+    def needed_height(self):
+        """Returns the least height the plugin's widget takes, as far as it is unfolded."""
+        return self.revealer.get_preferred_height()[0]
 
     # Folding --------------------------------------------------------------------------------
 

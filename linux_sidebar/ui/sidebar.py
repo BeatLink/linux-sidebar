@@ -8,6 +8,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 
 from .. import docking, plugins
 from ..clipboard import Clipboard
+from ..plugins.api import LEAST_HEIGHT
 from ..util import log
 from .section import Section
 
@@ -36,6 +37,7 @@ class Sidebar(Gtk.Window):
         self._status_source = 0
         self._settings_window = None
         self._redock_source = 0
+        self._room_source = 0
         self._dock_check_source = 0
         self._docked = None
 
@@ -139,8 +141,33 @@ class Sidebar(Gtk.Window):
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroller.add(column)
+        # The column keeps its height when it is taller than the tab, so the tab is heard as well.
+        for widget in (scroller, column):
+            widget.connect("size-allocate", lambda *_: self._schedule_room())
         self._pages[tab["id"]] = (scroller, column)
         return scroller
+
+    # A size asked for while sizes are being handed out is lost, so it waits until they are.
+    def _schedule_room(self):
+        """Shares out the room in the tabs once the layout has settled."""
+        if not self._room_source:
+            self._room_source = GLib.idle_add(self._share_room, priority=GLib.PRIORITY_HIGH_IDLE)
+
+    def _share_room(self):
+        """Gives the sections that fit themselves to their tab the height the other sections leave."""
+        self._room_source = 0
+        for scroller, column in self._pages.values():
+            fitting = [section for section in column.get_children()
+                       if section.plugin.fitted_height and not section.collapsed]
+            if not fitting or scroller.get_allocated_height() <= 1:
+                continue
+            others_height = column.get_preferred_height()[0] \
+                - sum(section.needed_height for section in fitting)
+            heights = _shares([section.plugin.fitted_height for section in fitting],
+                              scroller.get_allocated_height() - others_height)
+            for section, height in zip(fitting, heights):
+                _guard(lambda: section.plugin.room_changed(height), section.plugin)
+        return GLib.SOURCE_REMOVE
 
     def _build_tab_button(self, tab):
         """Builds the tab bar's button for one tab."""
@@ -186,6 +213,7 @@ class Sidebar(Gtk.Window):
             if section in column.get_children():
                 column.child_set_property(section, "expand", section.greedy)
                 column.child_set_property(section, "fill", True)
+        self._schedule_room()
 
     # Settings -------------------------------------------------------------------------------
 
@@ -438,11 +466,30 @@ class Sidebar(Gtk.Window):
         if self._status_source:
             GLib.source_remove(self._status_source)
             self._status_source = 0
-        for source in (self._dock_check_source, self._redock_source):
+        for source in (self._dock_check_source, self._redock_source, self._room_source):
             if source:
                 GLib.source_remove(source)
-        self._dock_check_source = self._redock_source = 0
+        self._dock_check_source = self._redock_source = self._room_source = 0
         self.backend.shutdown()
+
+
+def _shares(wanted_heights, room):
+    """Returns the wanted heights, scaled down alike when the room is too small for them together."""
+    if sum(wanted_heights) <= room:
+        return list(wanted_heights)
+    heights = {}
+    waiting = dict(enumerate(wanted_heights))
+    while waiting:
+        total = sum(waiting.values())
+        scaled = {index: max(0, room) * wanted // total for index, wanted in waiting.items()}
+        least = {index: min(wanted, LEAST_HEIGHT) for index, wanted in waiting.items()}
+        # A section held at the least height leaves less for the rest, so they are scaled again.
+        held = {index: least[index] for index in waiting if scaled[index] < least[index]}
+        for index, height in (held or scaled).items():
+            heights[index] = height
+            room -= height
+            del waiting[index]
+    return [heights[index] for index in range(len(wanted_heights))]
 
 
 def _guard(call, plugin):
