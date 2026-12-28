@@ -279,7 +279,9 @@ Each instance keeps its own cookies and site data under
 `~/.local/share/linux-sidebar/web/<instance id>`, so a page signed into once stays signed in
 across restarts. A page that fails to load says so in the footer and tries again every 30
 seconds, which covers a sidebar that starts before the network does. Links to other sites, and
-links meant for a new window, open in the desktop's browser.
+links meant for a new window, open in the desktop's browser. A link that redirects to a web
+page on another site stays in the sidebar, and so do that site's own links and forms, so a
+single sign-on signs the sidebar in.
 
 With `match_theme` on, the page is handed the sidebar's colours and font as the same
 `--sidebar-*` CSS variables the note editor is painted from, plus `--sidebar-color-scheme`,
@@ -294,7 +296,7 @@ takes them up and repaints itself to match the sidebar.
 | `height` | `400` | Height in pixels when not filling the tab |
 | `fit_width` | `true` | Keep the page to the sidebar's width: anything wider is clipped, long words wrap, and the page never scrolls sideways |
 | `match_theme` | `true` | Offer the page the sidebar's colours |
-| `open_links_outside` | `true` | Open other sites in the desktop's browser |
+| `open_links_outside` | `true` | Open a clicked link in the desktop's browser when it points to a site other than the one in `url` and the one being shown; redirects to another web page stay in the sidebar |
 | `allow_insecure_tls` | `false` | Accept an untrusted certificate from the host in `url`, and only that host |
 
 This needs WebKitGTK 4.1 or 4.0, the same as the rich note editor.
