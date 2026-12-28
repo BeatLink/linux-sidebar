@@ -236,7 +236,8 @@ class WebPlugin(SidebarPlugin):
 
     # Links ----------------------------------------------------------------------------------
 
-    def _on_policy(self, _view, decision, kind):
+    # A single sign-on goes to another site and back, so web redirects and the shown site stay in.
+    def _on_policy(self, view, decision, kind):
         """Sends a clicked link to another site to the desktop's browser."""
         if kind != WebKit.PolicyDecisionType.NAVIGATION_ACTION:
             return False
@@ -246,7 +247,11 @@ class WebPlugin(SidebarPlugin):
         if action.get_navigation_type() != WebKit.NavigationType.LINK_CLICKED:
             return False
         uri = action.get_request().get_uri()
-        if _origin(uri) == _origin(self._loaded_url):
+        if action.is_redirect():
+            stays = urlsplit(uri).scheme in ("http", "https")
+        else:
+            stays = _origin(uri) in (_origin(self._loaded_url), _origin(view.get_uri()))
+        if stays:
             return False
         decision.ignore()
         self._open_outside(uri)
