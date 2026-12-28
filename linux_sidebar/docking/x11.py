@@ -13,6 +13,7 @@ from .base import DockBackend
 try:
     from Xlib import display as xlib_display
     from Xlib import Xatom
+    from Xlib.error import XError
 except ImportError:
     xlib_display = None
 
@@ -154,19 +155,32 @@ class X11Backend(DockBackend):
                 log("could not open the X display: %s" % error)
         return self._xdisplay
 
+    # GTK can call the window active for good after the window manager restarts, so X is asked.
+    def _has_keyboard(self, display, xid):
+        """Reports whether the X server sends key presses to the sidebar's window or a window inside it."""
+        focused = display.get_input_focus().focus
+        try:
+            while not isinstance(focused, int):
+                if focused.id == xid:
+                    return True
+                focused = focused.query_tree().parent
+        except XError:
+            log("the window that held the keyboard closed")
+        return False
+
     # A window manager hands a DOCK window the pointer but never the keyboard, so the click
     # that focuses an ordinary window has to set the input focus itself.
     def take_focus(self):
         """Puts the keyboard on the sidebar, which a click on a dock does not do by itself."""
-        if self.window.is_active():
-            return
-        self.note_focus_gained()
         display = self._connect()
         xid = self._xid()
         if display is None or xid is None:
             return
         try:
             from Xlib import X
+            if self._has_keyboard(display, xid):
+                return
+            self.note_focus_gained()
             window = display.create_resource_object("window", xid)
             window.set_input_focus(X.RevertToPointerRoot, X.CurrentTime)
             display.flush()
