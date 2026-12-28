@@ -17,6 +17,9 @@ try:
 except ImportError:
     xlib_display = None
 
+# The desktop number a window has when it is shown on all of them.
+ON_EVERY_DESKTOP = 0xFFFFFFFF
+
 
 class X11Backend(DockBackend):
     """An override-free X11 dock window whose strut the window manager honours."""
@@ -146,8 +149,15 @@ class X11Backend(DockBackend):
             return None
         return surface.get_xid()
 
+    # A broken connection fails every later call, so the open one is tried before it is used.
     def _connect(self):
-        """Opens the Xlib connection used for the strut, reusing it once it exists."""
+        """Returns the Xlib connection, opening it when there is none or the last one broke."""
+        if self._xdisplay is not None:
+            try:
+                self._xdisplay.sync()
+            except Exception as error:
+                log("the X connection broke, opening it again: %s" % error)
+                self._xdisplay = None
         if self._xdisplay is None and desktop.has_x_server():
             try:
                 self._xdisplay = xlib_display.Display()
@@ -207,12 +217,18 @@ class X11Backend(DockBackend):
     def release_keyboard(self):
         """Asks the window manager to reactivate whatever was focused before the sidebar."""
         display = self._connect()
-        if display is None or not self._previous:
+        if display is None:
             return
         try:
             from Xlib import X, protocol
+            target = self._window_to_return_to(display)
+            # With the focus on no window at all, the desktop's own shortcuts would stop working.
+            if target is None:
+                display.set_input_focus(X.PointerRoot, X.RevertToPointerRoot, X.CurrentTime)
+                display.flush()
+                return
             root = display.screen().root
-            window = display.create_resource_object("window", self._previous)
+            window = display.create_resource_object("window", target)
             event = protocol.event.ClientMessage(
                 window=window, client_type=display.intern_atom("_NET_ACTIVE_WINDOW"),
                 data=(32, [2, X.CurrentTime, 0, 0, 0]))
@@ -220,6 +236,20 @@ class X11Backend(DockBackend):
             display.flush()
         except Exception as error:
             log("could not restore the focus: %s" % error)
+
+    # A closed window can live on unseen, so the window manager's list says which ones are open.
+    def _window_to_return_to(self, display):
+        """Returns the window that was active before the sidebar, or else the topmost one on this desktop."""
+        root = display.screen().root
+        open_windows = _property(display, root, "_NET_CLIENT_LIST_STACKING")
+        if self._previous and not open_windows:
+            return self._previous
+        desktop_shown = _property(display, root, "_NET_CURRENT_DESKTOP")
+        here = [xid for xid in open_windows
+                if xid != self._xid() and _is_on_desktop(display, xid, desktop_shown)]
+        if self._previous in here:
+            return self._previous
+        return next((xid for xid in reversed(here) if _is_in_view(display, xid)), None)
 
     def shutdown(self):
         """Drops the strut and closes the Xlib connection."""
@@ -229,3 +259,29 @@ class X11Backend(DockBackend):
             except Exception:
                 pass
             self._xdisplay = None
+
+
+def _property(display, window, name):
+    """Returns the values of a window's property, or an empty list when it has none or has closed."""
+    from Xlib import X
+    try:
+        found = window.get_full_property(display.intern_atom(name), X.AnyPropertyType)
+    except XError:
+        return []
+    return list(found.value) if found else []
+
+
+def _is_on_desktop(display, xid, desktop_shown):
+    """Reports whether a window belongs to the desktop being shown."""
+    held = _property(display, display.create_resource_object("window", xid), "_NET_WM_DESKTOP")
+    return not held or not desktop_shown or held[0] in (desktop_shown[0], ON_EVERY_DESKTOP)
+
+
+def _is_in_view(display, xid):
+    """Reports whether a window is an ordinary one that is not minimised."""
+    window = display.create_resource_object("window", xid)
+    kinds = _property(display, window, "_NET_WM_WINDOW_TYPE")
+    is_furniture = any(display.intern_atom("_NET_WM_WINDOW_TYPE_" + kind) in kinds
+                       for kind in ("DOCK", "DESKTOP"))
+    states = _property(display, window, "_NET_WM_STATE")
+    return not is_furniture and display.intern_atom("_NET_WM_STATE_HIDDEN") not in states

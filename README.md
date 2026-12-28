@@ -169,7 +169,8 @@ PLUGIN = HelloPlugin
 ```
 
 `build` returns the section's widget. `start`, `flush`, `reload`, `settings_changed` and `stop`
-are the lifecycle, and `self.host` reaches the sidebar: `host.settings` is this instance's own
+are the lifecycle, `room_changed` hears the height the tab has for a widget whose plugin gives a
+`fitted_height`, and `self.host` reaches the sidebar: `host.settings` is this instance's own
 persisted settings, `host.set_status` writes to the footer, `host.flash` puts a message there
 for a moment, and `host.clipboard` is the clipboard set up for the docking backend in use. A
 plugin that raises is reported and skipped rather than taking the sidebar down.
@@ -224,7 +225,8 @@ never overwrites a note with unsaved edits in it.
 
 - **Click the note** to type in it. Under layer-shell the surface takes focus when you click it
   and never steals it otherwise.
-- **Escape** hands the keyboard back to the window underneath.
+- **Escape** hands the keyboard back to the window that had it, or to the topmost one if that
+  has closed or is on another workspace.
 - **Ctrl+S** saves immediately; otherwise the note saves shortly after you stop typing.
 - **Ctrl+C**, **Ctrl+X** and **Ctrl+V** cut, copy and paste.
 
@@ -292,9 +294,10 @@ takes them up and repaints itself to match the sidebar.
 | --- | --- | --- |
 | `url` | empty | The page to show; `https://` is added when no scheme is given |
 | `zoom` | `100` | Zoom, in percent |
-| `expands` | `true` | Fill the tab |
+| `expands` | `true` | Fill the tab, with at least 100 pixels |
 | `height` | `400` | Height in pixels when not filling the tab |
 | `fit_width` | `true` | Keep the page to the sidebar's width: anything wider is clipped, long words wrap, and the page never scrolls sideways |
+| `fit_height` | `true` | Keep the page to the sidebar's height: a `height` larger than the space the tab has is lowered to that space, so the page's viewport is the part on screen. Pages that do not fit a tab together are lowered in proportion to their heights, each keeping at least 100 pixels. Nothing is clipped, and a page longer than its viewport still scrolls |
 | `match_theme` | `true` | Offer the page the sidebar's colours |
 | `open_links_outside` | `true` | Open a clicked link in the desktop's browser when it points to a site other than the one in `url` and the one being shown; redirects to another web page stay in the sidebar |
 | `allow_insecure_tls` | `false` | Accept an untrusted certificate from the host in `url`, and only that host |
